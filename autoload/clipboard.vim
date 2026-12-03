@@ -47,14 +47,6 @@ function! clipboard#check() abort
   elseif executable('doitclient')
     let s:yank_cmd = 'doitclient wclip'
     let s:paste_cmd = 'doitclient wclip -r'
-  elseif executable('win32yank.exe')
-    if has('wsl') && getftype(exepath('win32yank.exe')) == 'link'
-      let win32yank = resolve(exepath('win32yank.exe'))
-    else
-      let win32yank = 'win32yank.exe'
-    endif
-    let s:yank_cmd = shellescape(win32yank) . ' -i --crlf'
-    let s:paste_cmd = shellescape(win32yank) .  ' -o --lf'
   elseif executable('termux-clipboard-set')
     let s:yank_cmd = 'termux-clipboard-set'
     let s:paste_cmd = 'termux-clipboard-get'
@@ -73,9 +65,12 @@ function! clipboard#check() abort
       packadd osc52
       " Force-enable OSC52 (skip DA1 auto-detection, reliable over SSH/tmux)
       let g:osc52_force_avail = v:true
-      " If your terminal can't read the clipboard via OSC52 (Alacritty/Windows
-      " Terminal/wsltty), uncomment to avoid a blocking paste wait:
-      " let s:osc52_disable_paste = v:true
+      " Only terminals known to answer OSC52 read queries keep paste; other
+      " terminals will block when startup (e.g. `vim <dir>`)
+      if empty($KITTY_WINDOW_ID) && empty($WEZTERM_EXECUTABLE)
+            \ && $TERM !~? 'kitty\|wezterm\|foot\|contour'
+        let g:osc52_disable_paste = v:true
+      endif
       set clipmethod+=osc52
     endif
   endif
