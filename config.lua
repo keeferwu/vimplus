@@ -439,6 +439,14 @@ require("codecompanion").setup({
   }
 })
 
+-- coc 的补全 provider 会就地修改它拿到的项（label = nil），而 editor_context() 返回的是
+-- 缓存的同一张表；污染后聊天窗按 <C-p> 会报 "attempt to index field 'label' (a nil value)"
+local completion_providers = require("codecompanion.providers.completion")
+local editor_context = completion_providers.editor_context
+completion_providers.editor_context = function(...)
+  return vim.deepcopy(editor_context(...))
+end
+
 vim.keymap.set({ "n", "v" }, "<C-a>", "<cmd>CodeCompanionActions<cr>", { noremap = true, silent = true })
 vim.keymap.set({ "n", "v" }, "<C-x>", "<cmd>CodeCompanionChat Toggle<cr>", { noremap = true, silent = true })
 vim.keymap.set({ "n", "v" }, "<C-w>", "<cmd>CodeCompanionCLI Ask<cr>", { noremap = true, silent = true })
