@@ -122,7 +122,25 @@ else
   " 打开内置语法文件里默认关闭的高亮开关(函数名/类型名等)，见 autoload/highlight.vim
   call highlight#setup()
 endif
+" $PROJECT_ROOT 可能是文件(.root)也可能是目录(.git)，findfile/finddir 各自只认一种，统一由 ProjectRoot() 判断
 let $PROJECT_ROOT = '.root'     " 定义环境变量标识项目根目录
+" 向上查找标记(同名文件或同名目录均可)所在的目录，没找到返回空
+function! ProjectRoot(marker, start) abort
+  if a:marker ==# ''
+    return ''
+  endif
+  let dir = fnamemodify(a:start, ':p:h')
+  while 1
+    if filereadable(dir . '/' . a:marker) || isdirectory(dir . '/' . a:marker)
+      return dir
+    endif
+    let up = fnamemodify(dir, ':h')
+    if up ==# dir
+      return ''
+    endif
+    let dir = up
+  endwhile
+endfunction
 let g:vimplus_ignored_filetypes = ['help', 'startify', 'qf', 'netrw', 'tagbar', 'leaderf', 'codecompanion']
 " 打开文件自动定位到最后编辑的位置
 autocmd BufReadPost * if line("'\"") > 1 && line("'\"") <= line("$") | execute "normal! g'\"" | endif
@@ -280,10 +298,10 @@ let g:startify_lists = [
             \ { 'header': ['   Commands'],              'type': 'commands' },
             \ ]
 let g:startify_session_root_mark = $PROJECT_ROOT
-" 保存 session 前 cd 到项目根：marker 文件优先，找不到才退回 .git 目录
+" 保存 session 前 cd 到项目根：marker 优先，找不到才退回 .git 目录
 function! StartifySessionCdRoot() abort
-  let root = findfile(g:startify_session_root_mark, ';')
-  exec 'cd' fnamemodify(empty(root) ? finddir('.git', ';') : root, ':h')
+  let root = ProjectRoot(g:startify_session_root_mark, '.')
+  exec 'cd' (empty(root) ? ProjectRoot('.git', '.') : root)
 endfunction
 let g:startify_session_before_save = [
             \ 'normal! zR',
@@ -296,10 +314,15 @@ let g:startify_session_remove_lines = ['term:\/', 'NetrwTreeListing', 'CodeCompa
 "打开session时调整vim为实时调度，避免cpu繁忙啊卡顿: 'exe system("sudo chrt -r -a -p 50 ".getpid())'
 function! StartifySessionSetup() abort
   let &path = &path.getcwd() . '/**'
-  if empty(findfile(g:startify_session_root_mark, ';')) && !empty(finddir('.git', ';'))
-    let $PROJECT_ROOT = '.git'
-    unlet! g:Lf_ExternalCommand
+  " 默认只用 .root 作根标记，找不到 .root 才退化到 .git
+  let marker = empty(ProjectRoot(g:startify_session_root_mark, '.')) && !empty(ProjectRoot('.git', '.'))
+            \ ? '.git' : g:startify_session_root_mark
+  let $PROJECT_ROOT = marker
+  let g:Lf_RootMarkers = [marker]
+  if marker ==# '.git'
+    " shortcut: 同实例内从 .git 项目切回 .root 项目不还原 fd/VCS 设置，重启 vim 才恢复
     let g:Lf_UseVersionControlTool = 1
+    unlet! g:Lf_ExternalCommand
   endif
 endfunction
 let g:startify_session_savecmds = [
@@ -597,7 +620,7 @@ let g:Lf_DefaultExternalTool = 'find'            "rg,pt,ag,find rg 默认会自�
 let g:Lf_UseVersionControlTool = 0               "0: 使用 Lf_DefaultExternalTool 定义的工具搜索文件, 1: 使用当前项目所使用的版本控制工具
 let g:Lf_RecurseSubmodules = 1                   "当g:Lf_UseVersionControlTool = 1 时，通过git ls-files --recurse-submodules 来搜索子项目中的文件
 let g:Lf_DefaultMode = 'Fuzzy'
-let g:Lf_RootMarkers = [$PROJECT_ROOT, '.git']    " .root 优先，没有则退化到 .git（gtags 自动生成只认这个变量，见 gtagsExpl.py _isVersionControl）
+let g:Lf_RootMarkers = [$PROJECT_ROOT]
 let g:Lf_WorkingDirectoryMode = 'Aa'
 let g:Lf_CacheDirectory = expand($HOME.'/.vim/cache')
 let g:Lf_UseCache = 1
@@ -657,9 +680,12 @@ if get(g:, 'Lf_GtagsAutoGenerate', 0)
   noremap <silent> <c-]> <Plug>LeaderfGtagsDefinition
   nnoremap <silent> <leader>gu :Leaderf gtags --update<cr>
   " 光标15min内没有发生移动，自动更新gtags文件
-  "autocmd CursorHold,CursorHoldI * if !empty(findfile($PROJECT_ROOT, ';')) | call vimplus#holdtimer(600*1000, 'Leaderf gtags --update') | endif
+  "autocmd CursorHold,CursorHoldI * if !empty(ProjectRoot($PROJECT_ROOT, '.')) | call vimplus#holdtimer(600*1000, 'Leaderf gtags --update') | endif
   " 当文件在外部改变时，自动更新gtags
-  autocmd FileChangedShellPost * if !empty(findfile($PROJECT_ROOT, ';')) | call vimplus#holdtimer(&timeoutlen, 'Leaderf gtags --update') | endif
+  autocmd FileChangedShellPost * if !empty(ProjectRoot($PROJECT_ROOT, '.')) | call vimplus#holdtimer(&timeoutlen, 'Leaderf gtags --update') | endif
+  " session 里的 buffer 是 BufRead 时就加载的，那时根标记还是 .root（SessionLoadPost 之前才切换），
+  " 自动生成会被跳过，所以加载完再补一次
+  autocmd SessionLoadPost * if expand('%') !=# '' | call leaderf#Gtags#updateGtags(expand('%:p'), 0) | endif
 endif
 
 " vimspector
