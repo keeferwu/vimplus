@@ -300,7 +300,6 @@ function! StartifySessionSetup() abort
     let $PROJECT_ROOT = '.git'
     unlet! g:Lf_ExternalCommand
     let g:Lf_UseVersionControlTool = 1
-    let g:Lf_RootMarkers = ['.git']
   endif
 endfunction
 let g:startify_session_savecmds = [
@@ -374,7 +373,7 @@ let g:which_key_map.g = {'name' : '+gtags',
                     \    's' : 'reference symbol with no definition',
                     \    'g' : 'grep cword by gtags',
                     \    'h' : 'gtags search history',
-                    \    'u' : 'gtags update (Based on '.$PROJECT_ROOT.')',
+                    \    'u' : {-> 'gtags update (Based on '.$PROJECT_ROOT.')'},
                     \   }
 let g:which_key_map.q = {'name' : '+quit',
                     \    'a' : 'quit vim/nvim',
@@ -598,7 +597,7 @@ let g:Lf_DefaultExternalTool = 'find'            "rg,pt,ag,find rg 默认会自�
 let g:Lf_UseVersionControlTool = 0               "0: 使用 Lf_DefaultExternalTool 定义的工具搜索文件, 1: 使用当前项目所使用的版本控制工具
 let g:Lf_RecurseSubmodules = 1                   "当g:Lf_UseVersionControlTool = 1 时，通过git ls-files --recurse-submodules 来搜索子项目中的文件
 let g:Lf_DefaultMode = 'Fuzzy'
-let g:Lf_RootMarkers = [$PROJECT_ROOT]
+let g:Lf_RootMarkers = [$PROJECT_ROOT, '.git']    " .root 优先，没有则退化到 .git（gtags 自动生成只认这个变量，见 gtagsExpl.py _isVersionControl）
 let g:Lf_WorkingDirectoryMode = 'Aa'
 let g:Lf_CacheDirectory = expand($HOME.'/.vim/cache')
 let g:Lf_UseCache = 1
